@@ -443,6 +443,19 @@ body.dragging{cursor:grabbing !important;user-select:none}
   .brand .bname{display:none}
 }
 
+/* ===== 移動の確認画面 ===== */
+#confirmBox{position:fixed;inset:0;z-index:95;background:rgba(10,9,8,.72);display:none;align-items:center;justify-content:center;padding:20px}
+#confirmBox.show{display:flex}
+.cf-panel{background:var(--canvas-2);border:1px solid #000;border-top:3px solid var(--amber);border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,.6);max-width:420px;width:100%;padding:20px 20px 16px;color:var(--chalk)}
+.cf-ic{font-size:20px;color:var(--amber);margin-bottom:6px}
+.cf-msg{margin:0 0 18px;font-size:15px;line-height:1.7;overflow-wrap:anywhere}
+.cf-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.cf-actions button{padding:11px 16px;border-radius:8px;font-size:14px;border:1px solid #00000040}
+.cf-no{background:#00000030;color:var(--chalk)}
+.cf-no:hover,.cf-no:focus-visible{border-color:var(--chalk-dim);outline:none}
+.cf-ok{background:var(--amber);color:#2a2113;border-color:var(--amber-dk);font-weight:600}
+.cf-ok:hover,.cf-ok:focus-visible{background:var(--amber-dk);outline:none}
+
 .hide{display:none !important}
 </style>
 </head>
@@ -1275,39 +1288,80 @@ function afterElement(container,sel,coord,axis){
 function endDrag(){
   if(!dnd)return;
   const {kind,item,clone,ph}=dnd;
+  const fromCol=dnd.srcCol;
+  dnd=null;
   clone.remove(); item.style.display="";
   document.body.classList.remove("dragging");
   window.removeEventListener("pointermove",onDrag);
   const b=curBoard();
 
   if(kind==="card"){
-    const cardId=item.dataset.id, fromCol=dnd.srcCol;
+    const cardId=item.dataset.id;
     const targetList=ph.parentNode.closest(".col-cards");
     const toCol=targetList?targetList.dataset.colId:fromCol;
-    // 挿入位置
-    const siblings=$$(".card",targetList||ph.parentNode).filter(x=>x!==item);
     let index=0; let n=ph.previousElementSibling;
     while(n){ if(n.classList&&n.classList.contains("card")&&n!==item)index++; n=n.previousElementSibling; }
     ph.remove();
-    // データ更新
     const src=b.columns.find(c=>c.id===fromCol);
     const ci=src.cards.findIndex(c=>c.id===cardId);
-    const [moved]=src.cards.splice(ci,1);
     const dst=b.columns.find(c=>c.id===toCol);
-    dst.cards.splice(index,0,moved);
-    activeColId=toCol;
-    persist(); renderBoard();
+    if(ci<0||!dst||(toCol===fromCol&&index===ci)){ renderBoard(); return; }   // 動いていない
+    const card=src.cards[ci];
+    const where = toCol===fromCol ? `同じ列の${index+1}番目` : `「${dst.title||"無題の列"}」の${index+1}番目`;
+    askConfirm(`カード「${cardLabel(card)}」を${where}に移動しますか？`).then(ok=>{
+      if(ok){
+        const [moved]=src.cards.splice(ci,1);
+        dst.cards.splice(index,0,moved);
+        activeColId=toCol;
+        persist(); toast("移動しました");
+      }
+      renderBoard();
+    });
   }else{
     const colId=item.dataset.id;
     let index=0; let n=ph.previousElementSibling;
     while(n){ if(n.classList&&n.classList.contains("column")&&n!==item)index++; n=n.previousElementSibling; }
     ph.remove();
     const ci=b.columns.findIndex(c=>c.id===colId);
-    const [moved]=b.columns.splice(ci,1);
-    b.columns.splice(index,0,moved);
-    persist(); renderBoard();
+    if(ci<0||index===ci){ renderBoard(); return; }   // 動いていない
+    const col=b.columns[ci];
+    askConfirm(`列「${col.title||"無題の列"}」を${index+1}番目に移動しますか？`).then(ok=>{
+      if(ok){
+        const [moved]=b.columns.splice(ci,1);
+        b.columns.splice(index,0,moved);
+        persist(); toast("移動しました");
+      }
+      renderBoard();
+    });
   }
-  dnd=null;
+}
+
+/* カードの見出し（確認画面用） */
+function cardLabel(card){
+  const names={note:"ノート",checklist:"チェック",image:"画像",link:"リンク"};
+  let t=(card.title||card.text||card.caption||card.url||"").replace(/\s+/g," ").trim();
+  if(!t) t=names[card.type]||"カード";
+  return t.length>24 ? t.slice(0,24)+"…" : t;
+}
+
+/* アプリ内の確認画面（ブラウザ標準の確認が出ない環境でも動く） */
+function askConfirm(message, okLabel){
+  return new Promise(resolve=>{
+    let box=document.getElementById("confirmBox");
+    if(!box){ box=document.createElement("div"); box.id="confirmBox"; box.setAttribute("role","alertdialog"); box.setAttribute("aria-modal","true"); document.body.appendChild(box); }
+    box.innerHTML=`<div class="cf-panel"><div class="cf-ic">⚠</div><p class="cf-msg"></p>
+      <div class="cf-actions"><button class="cf-no">やめる（元に戻す）</button><button class="cf-ok"></button></div></div>`;
+    box.querySelector(".cf-msg").textContent=message;
+    box.querySelector(".cf-ok").textContent=okLabel||"移動する";
+    box.classList.add("show");
+    const done=v=>{ box.classList.remove("show"); document.removeEventListener("keydown",key,true); resolve(v); };
+    const key=e=>{ if(e.key==="Escape"){ e.preventDefault(); done(false); } };
+    document.addEventListener("keydown",key,true);
+    box.querySelector(".cf-no").onclick=()=>done(false);
+    box.querySelector(".cf-ok").onclick=()=>done(true);
+    box.onclick=e=>{ if(e.target===box) done(false); };
+    setTimeout(()=>box.querySelector(".cf-no").focus(),20);
+  });
 }
 
 function autoScroll(e){
@@ -1414,7 +1468,7 @@ const Help = (()=>{
         <ul>
           <li><b>追加</b>：右端の <span class="k">＋ カラムを追加</span>、または左の <span class="k">カラム</span></li>
           <li><b>名前を変える</b>：見出しの文字を押して入力 → <span class="k">Enter</span></li>
-          <li><b>並べ替え</b>：見出しの左の <span class="k">⣿</span> を押したまま左右に動かす</li>
+          <li><b>並べ替え</b>：見出しの左の <span class="k">⣿</span> を押したまま左右に動かす（指を離すと確認が出ます）</li>
           <li><b>削除</b>：見出しの右の <span class="k">×</span></li>
         </ul>
         <p>見出しの <span class="k">SC01</span> はシーン番号です。並べ替えると自動で振り直されます。</p>`},
@@ -1427,7 +1481,7 @@ const Help = (()=>{
           <li><b>画像</b>：参考写真。何枚かまとめて選べる（PCは <span class="k">Ctrl+V</span> で貼り付けも可）</li>
           <li><b>リンク</b>：参考動画やお店のページのURL</li>
         </ul>
-        <p><b>動かす</b>：カード左上の <span class="k">⠿</span> を押したまま動かす（別のシーンにも移せる）。<b>消す</b>：右上の <span class="k">×</span>。</p>`},
+        <p><b>動かす</b>：カード左上の <span class="k">⠿</span> を押したまま動かす（別のシーンにも移せる）。指を離すと「移動しますか？」と確認が出るので、間違えたら「やめる」で元に戻せます。<b>消す</b>：右上の <span class="k">×</span>。</p>`},
 
       {id:"day", ic:"📍", key:true, t:"撮影当日の使い方", html:`
         <ol>

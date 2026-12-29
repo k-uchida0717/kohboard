@@ -2,7 +2,7 @@
    ・ページ本体：まずネットから最新を取得（3秒で諦めて保存済みを表示）
    ・アイコンなど：保存済みを優先
    ・Google Fonts：一度読み込んだら保存して、電波がなくても同じ書体で表示 */
-const VERSION = "koh-trip-v2";
+const VERSION = "koh-trip-v3";
 const FONTS = "koh-trip-fonts";
 const CORE = [
   "./",
