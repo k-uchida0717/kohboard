@@ -610,7 +610,23 @@ const curBoard   = ()=>{ const p=curProject(); return p ? (p.boards.find(b=>b.id
   else { state = seed(); Store.save(state); }
   render();
   Help.firstRun();
+  openPlanFromUrl();
 })();
+
+/* URLの ?plan=名前 で、公開済みのプラン（plans/名前.json）を読み込む。同じプランは二重に入れない */
+async function openPlanFromUrl(){
+  const name=new URLSearchParams(location.search).get("plan");
+  if(!name || !/^[\w-]+$/.test(name)) return;
+  history.replaceState(null,"",location.pathname);
+  try{
+    const d=await (await fetch("plans/"+name+".json",{cache:"no-store"})).json();
+    const title=d.project&&d.project.title;
+    let p=state.projects.find(x=>x.title===title);
+    if(!p){ importData(d); p=state.projects[state.projects.length-1]; }
+    else toast("このプランはもう入っています");
+    if(p){ state.ui.projectId=p.id; state.ui.boardId=p.boards[0]&&p.boards[0].id; persist(); render(); }
+  }catch(e){ toast("プランを読み込めませんでした"); }
+}
 
 /* =========================================================================
    テンプレート

@@ -6,3 +6,6 @@
 .DS_Store
 Thumbs.db
 
+
+# 公開してよいプラン（宿・個人情報なし）
+!plans/*.json
