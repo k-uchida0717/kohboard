@@ -610,8 +610,26 @@ const curBoard   = ()=>{ const p=curProject(); return p ? (p.boards.find(b=>b.id
   else { state = seed(); Store.save(state); }
   render();
   Help.firstRun();
-  openPlanFromUrl();
+  openPlanFromUrl().then(autoImportPlans);
 })();
+
+/* 公開中のプラン（plans/index.json）を、まだ入っていなければ自動で入れる。
+   iPhoneはホーム画面のアプリとSafariで保存場所が別なので、リンクを押さなくても入るようにする */
+async function autoImportPlans(){
+  const KEY="koh-plans-imported";
+  let done=[]; try{ done=JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){}
+  try{
+    const idx=await (await fetch("plans/index.json",{cache:"no-store"})).json();
+    for(const name of (idx.plans||[])){
+      if(done.includes(name)) continue;
+      const d=await (await fetch("plans/"+name+".json",{cache:"no-store"})).json();
+      const title=d.project&&d.project.title;
+      if(title && !state.projects.some(x=>x.title===title)) importData(d);
+      done.push(name);
+    }
+    localStorage.setItem(KEY,JSON.stringify(done));
+  }catch(e){}
+}
 
 /* URLの ?plan=名前 で、公開済みのプラン（plans/名前.json）を読み込む。同じプランは二重に入れない */
 async function openPlanFromUrl(){
@@ -624,6 +642,7 @@ async function openPlanFromUrl(){
     let p=state.projects.find(x=>x.title===title);
     if(!p){ importData(d); p=state.projects[state.projects.length-1]; }
     else toast("このプランはもう入っています");
+    try{ const k="koh-plans-imported", l=JSON.parse(localStorage.getItem(k)||"[]"); if(!l.includes(name)){ l.push(name); localStorage.setItem(k,JSON.stringify(l)); } }catch(e){}
     if(p){ state.ui.projectId=p.id; state.ui.boardId=p.boards[0]&&p.boards[0].id; persist(); render(); }
   }catch(e){ toast("プランを読み込めませんでした"); }
 }
