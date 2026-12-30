@@ -285,6 +285,17 @@ button{font-family:inherit;cursor:pointer}
 }
 .chk-item.done .chk-box{background:var(--green)}
 .chk-item.done .chk-box::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+/* 指でも押しやすく：見た目より広い当たり判定 */
+.chk-box{width:19px;height:19px;margin-top:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.chk-box::before{content:"";position:absolute;left:-12px;right:-6px;top:-9px;bottom:-9px}
+.chk-item.done .chk-box::after{left:5.5px;top:2px;width:5px;height:9px}
+@media (pointer:coarse){
+  .chk-item{padding:6px 0;gap:10px}
+  .chk-box{width:24px;height:24px;border-width:2px;border-radius:6px}
+  .chk-box::before{left:-14px;right:-8px;top:-10px;bottom:-10px}
+  .chk-item.done .chk-box::after{left:7px;top:2.5px;width:6px;height:11px;border-width:0 2.5px 2.5px 0}
+  .chk-text{padding-top:2px}
+}
 .chk-text{flex:1;font-size:13px}
 .chk-item.done .chk-text{text-decoration:line-through;color:#00000055}
 .chk-del{background:none;border:none;color:#00000028;font-size:14px;line-height:1;padding:0 3px;opacity:0}
@@ -457,6 +468,19 @@ body.dragging{cursor:grabbing !important;user-select:none}
 .cf-ok:hover,.cf-ok:focus-visible{background:var(--amber-dk);outline:none}
 
 .hide{display:none !important}
+
+/* ---- iPhoneでも確実に押せるチェック（button要素） ---- */
+button.chk-box{-webkit-appearance:none;appearance:none;padding:0;font:inherit;display:inline-block;cursor:pointer}
+/* ---- スポット（列）の色分け ---- */
+.column.has-color{border-top:5px solid var(--sc)}
+.column.has-color .col-head{background:linear-gradient(180deg,color-mix(in srgb,var(--sc) 38%,#141311),#141311)}
+.column.has-color .col-scene{background:var(--sc);color:#111;border-color:var(--sc)}
+.column.has-color .card{border-top:3px solid var(--sc)}
+/* ---- カードの役割ラベル ---- */
+.role-pill{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.02em;padding:3px 10px;border-radius:999px;margin:2px 0 8px;color:#fff;line-height:1.4}
+.role-shot{background:#2F7D5B}.role-how{background:#2D6FB0}.role-move{background:#A8741F}.role-warn{background:#B84A3E}.role-self{background:#6B4FA0}
+.card.r-shot{background:#F0F7F2}.card.r-how{background:#EEF3FA}.card.r-move{background:#FBF5EA}.card.r-warn{background:#FBEFED}.card.r-self{background:#F3F0F9}
+/* add_color_check */
 </style>
 </head>
 <body>
@@ -922,8 +946,9 @@ function findCardEl(cEl){
   const col=b.columns.find(x=>x.id===colId); return col?col.cards.find(x=>x.id===id):null;
 }
 
+const ROLE_LABEL={shot:"🎥 撮るカット",how:"🎯 構図・撮り方",move:"🚶 移動・時間",warn:"⚠️ 注意",self:"🙋 自分が入る"};
 function renderColumn(col,idx){
-  const c=el("div","column"+(col.id===activeColId?" active":"")); c.dataset.id=col.id;
+  const c=el("div","column"+(col.id===activeColId?" active":"")+(col.color?" has-color":"")); c.dataset.id=col.id; if(col.color) c.style.setProperty("--sc",col.color);
   c.onclick=()=>{ if(activeColId!==col.id){ activeColId=col.id; $$(".column").forEach(x=>x.classList.toggle("active",x.dataset.id===col.id)); } };
 
   const head=el("div","col-head");
@@ -963,6 +988,7 @@ function renderCard(card,colId){
 
   const tags={note:"NOTE",checklist:"CHECK",image:"IMAGE",link:"LINK"};
   c.appendChild(el("span","card-tag",tags[card.type]||""));
+  if(card.role){ c.classList.add("r-"+card.role); c.appendChild(el("div","role-pill role-"+card.role,ROLE_LABEL[card.role]||card.role)); }
 
   if(card.type==="note")      buildNote(c,card);
   else if(card.type==="checklist") buildChecklist(c,card,colId);
@@ -991,7 +1017,7 @@ function buildChecklist(c,card,colId){
 
   (card.items||[]).forEach(item=>{
     const row=el("div","chk-item"+(item.done?" done":""));
-    const box=el("div","chk-box");
+    const box=el("button","chk-box"); box.type="button"; box.setAttribute("aria-label",item.done?"チェックを外す":"チェックする");
     box.onclick=()=>{ item.done=!item.done; persist(); refreshCard(colId,card.id); };
     row.appendChild(box);
     const txt=el("div","editable chk-text"); txt.contentEditable="true"; txt.textContent=item.text||"";
