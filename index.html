@@ -619,7 +619,7 @@ async function autoImportPlans(){
   const KEY="koh-plans-imported";
   let done=[]; try{ done=JSON.parse(localStorage.getItem(KEY)||"[]"); }catch(e){}
   try{
-    const idx=await (await fetch("plans/index.json",{cache:"no-store"})).json();
+    const idx=await (await fetch("plans/index.json?t="+Date.now(),{cache:"no-store"})).json();
     for(const name of (idx.plans||[])){
       if(done.includes(name)) continue;
       const d=await (await fetch("plans/"+name+".json",{cache:"no-store"})).json();

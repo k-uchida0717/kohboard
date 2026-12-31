@@ -2,7 +2,7 @@
    ・ページ本体：まずネットから最新を取得（3秒で諦めて保存済みを表示）
    ・アイコンなど：保存済みを優先
    ・Google Fonts：一度読み込んだら保存して、電波がなくても同じ書体で表示 */
-const VERSION = "koh-trip-v7";
+const VERSION = "koh-trip-v8";
 const FONTS = "koh-trip-fonts";
 const CORE = [
   "./",
@@ -62,6 +62,22 @@ self.addEventListener("fetch", (e) => {
         return res;
       } catch (err) {
         return (await cache.match("./index.html")) || (await cache.match("./")) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  /* プランは最新をネットから取り、電波がないときだけ保存済みを使う */
+  if (url.pathname.includes("/plans/")) {
+    e.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      const key = url.origin + url.pathname;
+      try {
+        const res = await withTimeout(fetch(req), 5000);
+        if (res.ok) cache.put(key, res.clone());
+        return res;
+      } catch (err) {
+        return (await cache.match(key)) || Response.error();
       }
     })());
     return;
